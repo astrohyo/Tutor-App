@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 
 function PreRequest() {
   let preReqText = "사전 신청 해주신 분들에게 한에 서비스가 완성되는 대로 말씀드릴게요"

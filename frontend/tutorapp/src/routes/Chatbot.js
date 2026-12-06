@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSelector } from "react-redux"
 import { useNavigate } from 'react-router-dom';
 import { useWhisper } from '@chengsokdara/use-whisper'
-import DetectOS from './detectOS.js'
 import EasySpeech from 'easy-speech'
 import './Chatbot.css';
 import './audioRecord.css'
@@ -18,8 +17,9 @@ function Chatbot() {
   let [conversation, setConversation] = useState(null); //전체대화 set
   let [TTSVoice, setTTSVoice] = useState(null); //TTS voice 설정
   let [feedback, setFeedback] = useState(null); //피드백 set
-  //만약 userMessage 값이 업데이트되면 true = sendMessage 실행 중에는 true, 아니면 false
-  let [checkUpdate, setCheckUpdate] = useState(false);
+  const [completedMessageCount, setCompletedMessageCount] = useState(0);
+  const startedMessageCount = useRef(0);
+  const checkUpdate = completedMessageCount < userMessage.length;
   //record중인지 check
   let [checkRecording, setCheckRecording] = useState(false);
   //mic 연결 check
@@ -62,28 +62,15 @@ function Chatbot() {
   //OS 확인
   useEffect(() => {
     async function EasySpeechInit() {
-      await EasySpeech.init()
-      setTTSVoice(EasySpeech.voices()[2]); //크롬에 맞게 먼저 set
-      console.log(TTSVoice.name);
-      //let OS = DetectOS();
-      //console.log(OS);
-      console.log(situNum)
-      //만약 IOS면 보이스를 moira로 설정
-      // if(OS === "iOS") {
-      //   setTTSVoice(EasySpeech.voices()[35]); //여: 35 36 27 남: 30
-      //   console.log(TTSVoice.name);
-      // }
+      await EasySpeech.init();
+      setTTSVoice(EasySpeech.voices()[2]);
     }
-    EasySpeechInit(); 
+    EasySpeechInit().catch(console.error);
   }, [])
 
   //STT
   const {
-    recording,
-    speaking,
-    transcribing,
     transcript,
-    pauseRecording,
     startRecording,
     stopRecording,
   } = useWhisper({
@@ -94,10 +81,10 @@ function Chatbot() {
   })
 
   //TTS
-  const TTS = async (tutorSpeak) => {
+  const TTS = useCallback(async (tutorSpeak) => {
     try{
       await EasySpeech.init()
-      console.log(TTSVoice.name)
+      console.log(TTSVoice?.name)
       const s = EasySpeech.voices();
       for(var i=0; i<s.length; i++) {
         console.log(i + s[i].name + s[i].lang);
@@ -116,82 +103,61 @@ function Chatbot() {
     } catch(e) {
       console.log(e)
     }
-  }
+  }, [TTSVoice]);
 
   //scroll을 아래로 내려주기 위한 코드
   useEffect(() => {
     chatBoxRef.current.scrollTop = chatBoxRef.current.scrollHeight;
   }, [tutorMessage, userMessage]);
 
-  //엔터 입력 시 userMessage 업데이트하고 chechupdate true
   const handleKeyPress = (event) => {
-    if (event.key === 'Enter') {
-      setUserMessage([...userMessage, userInput]);
-      setCheckUpdate(true);
-      setUserInput('');
-    }
-  }
+    if (event.key === 'Enter') handleSendButton();
+  };
 
-  //버튼 클릭시 사용
   function handleSendButton() {
-    setUserMessage([...userMessage, userInput]);
-    setCheckUpdate(true);
+    setUserMessage(messages => [...messages, userInput]);
     setUserInput('');
   }
 
-  //transcrip.text가 존재하면(즉, 녹음 완료하면) UserMessage 업데이트하고 CheckUpdate(true)로 만들어주는 useEffect
   useEffect(() => {
     if (transcript.text) {
-      setUserMessage([...userMessage, transcript.text]);
-      setCheckUpdate(true);
+      setUserMessage(messages => [...messages, transcript.text]);
     }
-  }, [transcript.text]);
+  }, [transcript]);
 
-  const sendMessage = async () => {
-    try {
-      const response = await axios.post('REDACTED_AWS_ENDPOINT', {
-        situNum: situNum,
-        userMessage: userMessage,
-        tutorMessage: tutorMessage,
-      }, {
-        headers: {
-          //'Access-Control-Allow-Origin': "https://tutoreal.pages.dev/",
-          'Content-Type': 'application/json'
-        }
-      });
-      const data = response.data;
-      setTutorMessage([...tutorMessage, data.assistant]);
-      setConversation(data.conversation); //전체 대화 내용을 update
-      TTS(data.assistant);
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  //useEffect 이용해서 userMessage 업데이트 되고 checkUpdate true로 바뀌면 sendMessage 실행되도록 함
   useEffect(() => {
-    if (checkUpdate) {
-      sendMessage().then(() => {
-        setCheckUpdate(false);
-        transcript.text = null;
-      });
+    const nextCount = completedMessageCount + 1;
+    // 대답을 기다리는 동안 다시 렌더되어도 같은 메시지를 두 번 보내지 않는다.
+    if (nextCount > userMessage.length || nextCount <= startedMessageCount.current) {
+      return;
     }
-  }, [checkUpdate]);
+    startedMessageCount.current = nextCount;
 
-  //채팅 ui에 tutor랑 user 메세지 순서대로 불러올 수 있도록 message로 integrate하는 부분
-  let messages = [];
-  let userIndex = 0;
-  let tutorIndex = 0;
-  while (userIndex < userMessage.length && tutorIndex < tutorMessage.length) {
-    if (userIndex <= tutorIndex) {
-      messages.push(userMessage[userIndex]);
-      userIndex++;
-    } else {
-      messages.push(tutorMessage[tutorIndex]);
-      tutorIndex++;
+    async function sendMessage() {
+      try {
+        const response = await axios.post('REDACTED_AWS_ENDPOINT', {
+          situNum: situNum,
+          userMessage: userMessage.slice(0, nextCount).filter((_, i) => tutorMessage[i] !== null),
+          tutorMessage: tutorMessage.filter(reply => reply !== null),
+        }, {
+          headers: {
+            //'Access-Control-Allow-Origin': "https://tutoreal.pages.dev/",
+            'Content-Type': 'application/json'
+          }
+        });
+        const data = response.data;
+        setTutorMessage(messages => [...messages, data.assistant]);
+        setConversation(data.conversation); //전체 대화 내용을 update
+        TTS(data.assistant);
+      } catch (error) {
+        setTutorMessage(messages => [...messages, null]);
+        console.error(error);
+      } finally {
+        setCompletedMessageCount(nextCount);
+      }
     }
-  }
-  messages = messages.concat(userMessage.slice(userIndex)).concat(tutorMessage.slice(tutorIndex));
+    sendMessage();
+  }, [completedMessageCount, userMessage, tutorMessage, situNum, TTS]);
 
   const getFeedback = async () => {
     try {
@@ -223,10 +189,15 @@ function Chatbot() {
                 : null
           }
         </div>
-        {messages.map((message, index) => (
-          <div className={`chat-message ${index % 2 === 0 ? 'user' : 'tutor'}`} key={index}>
-            <p>{message}</p>
-          </div>
+        {userMessage.map((message, index) => (
+          <React.Fragment key={index}>
+            <div className="chat-message user"><p>{message}</p></div>
+            {index < tutorMessage.length && (
+              <div className="chat-message tutor">
+                <p>{tutorMessage[index] ?? '튜터의 답변을 받지 못했어요.'}</p>
+              </div>
+            )}
+          </React.Fragment>
         ))}
       </div>
       

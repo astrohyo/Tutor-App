@@ -14,7 +14,6 @@ function App() {
   const [loading, setLoading] = useState(true);
   let navigate = useNavigate();
   let text = "틀에서 벗어난 개인화된 \n 회화 튜터링을 제공합니다.";
-  let preReqText = "정식 서비스 사전 신청하기!"
 
   useEffect(() => { 
     setLoading(false); 
@@ -37,7 +36,7 @@ function App() {
             {/*
               <div className="preForm">
               <div className="preFormContent">
-                <p className="preFormDis"> {preReqText} </p>
+                <p className="preFormDis">정식 서비스 사전 신청하기!</p>
               </div>
               <div className="preFormBox" data-mooform-id="22195778-0b79-46e9-8a15-c89680bc38f3" ></div>
               </div>

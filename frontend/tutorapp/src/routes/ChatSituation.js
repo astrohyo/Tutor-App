@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch } from "react-redux";
 import { setUserSituation } from "./../store.js"
 import { Form, Row, Col } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
@@ -8,7 +8,6 @@ import './ChatSituation.css';
 function ChatSituation() {
   const navigate = useNavigate();
   let dispatch = useDispatch()
-  let userSituation = useSelector((state) => state.userSituation ) //채팅 상황 설정
   const [situationInput, setSituationInput] = useState(''); // add state variable
 
   const handleFormSubmit = () => {
@@ -39,7 +38,7 @@ function ChatSituation() {
             </Col>
             </Form.Group>
 
-            <button className="mainBtn" onClick={() =>{ handleFormSubmit(); navigate('/chatWithTutorSitu')}}>
+            <button type="button" className="mainBtn" onClick={() =>{ handleFormSubmit(); navigate('/chatWithTutorSitu')}}>
                 위 상황으로 대화 시작하기!
             </button>
         </Col>

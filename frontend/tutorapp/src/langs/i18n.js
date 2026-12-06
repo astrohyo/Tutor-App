@@ -1,8 +1,8 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
  
-import langEn from '@lang/lang.en';
-import langKo from '@lang/lang.ko';
+import langEn from './lang.en.json';
+import langKo from './lang.kr.json';
  
 const resource = {
     en: {
