@@ -1,12 +1,9 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSelector } from "react-redux"
 import { useNavigate } from 'react-router-dom';
-import { useWhisper } from '@chengsokdara/use-whisper'
-import DetectOS from './detectOS.js'
-import EasySpeech from 'easy-speech'
 import './Chatbot.css';
-import './audioRecord.css'
 import axios from 'axios';
+import { tutorApiUrl } from '../tutorApi';
 import logo from './../img/logo.png';
 
 function Chatbot() {
@@ -17,83 +14,11 @@ function Chatbot() {
   let [tutorMessage, setTutorMessage] = useState([]);
   let [userInput, setUserInput] = useState("");
   let [conversation, setConversation] = useState(null); //전체대화 set
-  let [TTSVoice, setTTSVoice] = useState(null); //TTS voice 설정
   let [feedback, setFeedback] = useState(null); //피드백 set
   const [completedMessageCount, setCompletedMessageCount] = useState(0);
   const startedMessageCount = useRef(0);
-  //record중인지 check
-  let [checkRecording, setCheckRecording] = useState(false);
-  //mic 연결 check
-  const [isMicrophoneConnected, setIsMicrophoneConnected] = useState(false);
   const chatBoxRef = useRef(null);
   const feedbackBtn = "대화 종료하고\n피드백 받기!";
-
-  //MIC 설정
-  useEffect(() => {
-    async function checkMicrophoneConnection() {
-      //mic 연결 가능 check
-      const isWebRTCSupported = navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
-      if (!isWebRTCSupported) {
-        return;
-      }
-      //mic 허용 했는지 check
-      const isMicrophoneConnected = await navigator.mediaDevices.getUserMedia({ audio: true })
-        .then(stream => {
-          stream.getTracks().forEach(track => track.stop());
-          return true;
-        })
-        .catch(() => {
-          return false;
-        });
-      setIsMicrophoneConnected(isMicrophoneConnected);
-    }
-    checkMicrophoneConnection();
-  }, []);
-
-  //OS 확인
-  useEffect(() => {
-    async function EasySpeechInit() {
-      await EasySpeech.init();
-      setTTSVoice(EasySpeech.voices()[DetectOS() === "iOS" ? 35 : 2]);
-    }
-    EasySpeechInit().catch(console.error);
-  }, [])
-
-  //STT
-  const {
-    transcript,
-    startRecording,
-    stopRecording,
-  } = useWhisper({
-    apiKey: process.env.REACT_APP_OPENAI_KEY,
-    // autoStart: true,
-    // nonStop: true,
-    // stopTimeout: 3000,
-  })
-
-  //TTS
-  const TTS = useCallback(async (tutorSpeak) => {
-    try{
-      await EasySpeech.init()
-      console.log(TTSVoice?.name)
-      const s = EasySpeech.voices();
-      for(var i=0; i<s.length; i++) {
-        console.log(i + s[i].name + s[i].lang);
-      }
-      // console.log(EasySpeech.voices())
-      // console.log(k)
-      // console.log(EasySpeech.voices()[k])
-      await EasySpeech.speak({ 
-        text: tutorSpeak,
-        //voice: TTSVoice,
-        //pitch: 1.2,  // a little bit higher
-        //rate: 1.7, // a little bit faster
-        boundary: event => console.debug('word boundary reached', event.charIndex),
-      })  
-    } catch(e) {
-      console.log(e)
-    }
-  }, [TTSVoice]);
 
   //scroll을 아래로 내려주기 위한 코드
   useEffect(() => {
@@ -110,12 +35,6 @@ function Chatbot() {
   }
 
   useEffect(() => {
-    if (transcript.text) {
-      setUserMessage(messages => [...messages, transcript.text]);
-    }
-  }, [transcript]);
-
-  useEffect(() => {
     const nextCount = completedMessageCount + 1;
     // 대답을 기다리는 동안 다시 렌더되어도 같은 메시지를 두 번 보내지 않는다.
     if (nextCount > userMessage.length || nextCount <= startedMessageCount.current) {
@@ -125,7 +44,7 @@ function Chatbot() {
 
     async function sendMessage() {
       try {
-        const response = await axios.post('REDACTED_AWS_ENDPOINT', {
+        const response = await axios.post(tutorApiUrl(process.env.REACT_APP_CUSTOM_API_BASE_URL, 'tutoringSpeakWithSitu'), {
           situation: userSituation,
           userMessage: userMessage.slice(0, nextCount).filter((_, i) => tutorMessage[i] !== null),
           tutorMessage: tutorMessage.filter(reply => reply !== null),
@@ -137,7 +56,6 @@ function Chatbot() {
         });
         const data = response.data;
         setTutorMessage(messages => [...messages, data.assistant]);
-        await TTS(data.assistant);
         setConversation(data.conversation); //전체 대화 내용을 update
       } catch (error) {
         setTutorMessage(messages => [...messages, null]);
@@ -147,11 +65,11 @@ function Chatbot() {
       }
     }
     sendMessage();
-  }, [completedMessageCount, userMessage, tutorMessage, userSituation, TTS]);
+  }, [completedMessageCount, userMessage, tutorMessage, userSituation]);
 
   const getFeedback = async () => {
     try {
-      const response = await axios.post('REDACTED_AWS_ENDPOINT', {
+      const response = await axios.post(tutorApiUrl(process.env.REACT_APP_CUSTOM_API_BASE_URL, 'getFeedback'), {
         conversation: conversation,
       }, {
         headers: {
@@ -195,23 +113,7 @@ function Chatbot() {
         <input type="text" placeholder="Type your message here..." value={userInput} onChange={(e) => setUserInput(e.target.value)} onKeyPress={handleKeyPress} />
         <button onClick={handleSendButton}>Send</button>
       </div>
-
-      <div>
-        {isMicrophoneConnected ? (
-          <div>
-            { checkRecording? (
-              <button className="recordStopBtn" onClick={() => { stopRecording(); setCheckRecording(false); }}>Stop</button>
-            ) : (
-              <button className="recordStartBtn" onClick={() => { setCheckRecording(true); startRecording();  }}>Speak!</button>
-            )}
-          </div>
-        ) : (
-          <div>
-            <br/>
-            <h6 style={{color: 'white', fontWeight: 'bold'}}>마이크 연결을 확인해주세요</h6>
-          </div>
-        )}
-      </div>
+      <p className="text-white mt-2">음성 대화는 잠시 중단되었어요. 메시지를 입력해 주세요.</p>
 
       <div>
         <button className="convFinishBtn" onClick={getFeedback}>{feedbackBtn}</button>

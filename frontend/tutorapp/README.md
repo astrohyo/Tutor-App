@@ -2,6 +2,12 @@
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
+## Tutor API configuration
+
+Set `REACT_APP_PRESET_API_BASE_URL` for preset conversations and `REACT_APP_CUSTOM_API_BASE_URL` for custom conversations. Each value is the public HTTPS URL of its API Gateway stage. Each mode sends feedback to its own API.
+
+Set these variables before running `npm start` or `npm run build`. Cloudflare Pages uses separate Production and Preview settings. Voice is paused and text chat works without an OpenAI key.
+
 ## Available Scripts
 
 In the project directory, you can run:
